@@ -1,236 +1,171 @@
 # Live Dolmetscher
 
-Live-Transkription (DE/FR) mit wählbarer Übersetzung. Die Oberfläche ist eine
-Quasar/Vue-Anwendung; Transkription und Übersetzung laufen im Python-Backend.
+> **[Forgejo Releases und Builds](https://git.marcelth.ch/thm/live_dolmetscher/releases)**
+>
+> [Release- und Build-Übersicht](docs/releases.md) · [Messkonzept](docs/measurement-concept.md)
 
-## Backend starten
+## Ziel und Zweck
+
+**Live Dolmetscher** wandelt gesprochenen Text in Echtzeit in Transkripte und
+Übersetzungen um. Die Anwendung ist für Situationen gedacht, in denen zwei oder
+mehr Personen ohne gemeinsame Sprache miteinander sprechen müssen – etwa bei
+Gesprächen, Meetings, Workshops oder anderen Alltagssituationen.
+
+Das Projekt verbindet drei Ebenen:
+
+1. **Audioaufnahme:** Browser-Mikrofon oder native Audioeingänge des Backend-Systems.
+2. **Transkription:** lokale Modelle über RealtimeSTT oder eine OpenRouter-STT-API.
+3. **Übersetzung:** lokale Engines wie Argos und OPUS-MT oder Cloud-Dienste wie
+   DeepL und Supertext.
+
+Das Frontend ist eine Quasar/Vue-3-Anwendung. Das Backend ist ein FastAPI-Dienst;
+Audio wird als PCM16-Mono-Stream mit 16 kHz über den WebSocket-Endpunkt
+`/ws/audio` übertragen. Transkript und Übersetzung werden als zusammengehörige
+Blöcke im Gesprächsverlauf angezeigt.
+
+Der Fokus liegt auf einer flexiblen, lokal betreibbaren Lösung. Lokale Modelle
+können ohne Cloud-API verwendet werden; für DeepL, Supertext und OpenRouter-STT
+werden Netzwerkzugriff und gegebenenfalls API-Schlüssel benötigt. Audio wird nur
+für die ausgewählte STT-Engine verwendet; bei OpenRouter-STT wird es an OpenRouter
+gesendet. Übersetzungsengines erhalten den transkribierten Text.
+
+## Voraussetzungen
+
+| Einsatz | Voraussetzungen |
+| --- | --- |
+| **Docker Compose** | Docker mit Compose-Plugin; Node.js und Python werden auf dem Host nicht benötigt |
+| **Native Backend-Installation** | Python 3.12 oder neuer, pip und ein virtuelles Environment; für native Audioeingänge zusätzlich PortAudio/ALSA |
+| **Frontend und Entwicklung** | Node.js **24 oder neuer** und npm; Quasar 3 wird verwendet |
+| **Electron** | Plattformabhängige Host-Abhängigkeiten; für Linux-AppImage ein glibc-basiertes Node-24-System |
+| **Android mit Capacitor** | Java 21 und ein Android SDK über `ANDROID_HOME` |
+| **iOS mit Capacitor** | macOS mit Xcode; ein iOS-Build ist auf Linux nicht möglich |
+| **Browser-Mikrofon** | HTTPS oder `localhost`/`127.0.0.1`; eine Browser-Berechtigung für das Mikrofon |
+| **Cloud-Engines** | Netzwerkzugriff und optional `DEEPL_API_KEY`, `SUPERTEXT_API_KEY` oder `OPENROUTER_API_KEY` |
+
+Für native PyAudio-/ALSA-Eingänge können zusätzliche Systempakete benötigt
+werden. Auf Arch Linux beispielsweise:
 
 ```sh
-# Unter Arch Linux für native Audioeingänge zusätzlich:
 sudo pacman -S --needed portaudio alsa-utils
-python -m venv .venv
-source .venv/bin/activate
-python -m pip install -r backend/requirements.txt
-# Für lokale Engines und/native Audio zusätzlich:
-python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu \
-  -r backend/requirements-engines.txt
-python -m backend
 ```
 
-Der Dienst lauscht auf `http://127.0.0.1:8000`. Einstellungen werden standardmäßig
-in `~/.config/live-dolmetscher/settings.json` gespeichert. API-Schlüssel können
-auch über `DEEPL_API_KEY`, `SUPERTEXT_API_KEY` und `OPENROUTER_API_KEY` gesetzt werden.
+## Releases und Builds
 
-Wichtige Endpunkte:
+Die fertigen Downloads werden über die Forgejo-Release-Seite bereitgestellt:
 
-- `GET /api/health`
-- `GET|PUT /api/settings`
-- `POST /api/translate`
-- `GET /api/devices`
-- WebSocket `/ws/audio` für Live-Audio und Ereignisse
+**[Forgejo Releases und Builds öffnen](https://git.marcelth.ch/thm/live_dolmetscher/releases)**
 
-Die alten `live_dolmetscher*.py`-Skripte bleiben als CLI-Kompatibilität verfügbar.
+Die [Release-Übersicht](docs/releases.md) beschreibt die Artefakte und den
+Veröffentlichungsprozess. Der Workflow
+[`.forgejo/workflows/release.yml`](.forgejo/workflows/release.yml) wird bei einem
+Push eines Tags im Format `v*` ausgeführt. Er prüft das Backend, baut SPA, PWA
+und Linux-AppImage und lädt die Dateien einschließlich `SHA256SUMS` als
+Release-Assets hoch.
 
-## Quasar entwickeln und bauen
-
-Für das Frontend wird **Node.js 24 oder neuer** verwendet. Das Docker-Frontend-Image
-verwendet ebenfalls `node:24-alpine`. Mit Quasar 3 werden `defineConfig` und
-`defineRouter` aus `#q-app` verwendet; die PWA-Dateien heißen `register-sw.ts`
-und `sw/custom-sw.ts`.
+Ein Release wird beispielsweise so erstellt:
 
 ```sh
-cd frontend
-npm install
-npx quasar dev
-npx quasar build                 # Web/SPA
-npx quasar build -m pwa          # Progressive Web App
-npx quasar build -m electron     # Desktop (Host-Abhängigkeiten beachten)
-npx quasar build -m capacitor    # Mobile (Plattform-SDKs beachten)
+git tag v1.0.0
+git push origin v1.0.0
 ```
 
-Die Backend-URL wird über `VITE_API_URL` oder die Einstellungen-Seite gesetzt.
-Für Web/Mobile muss das Backend erreichbar sein; lokale Modelle laufen dort,
-nicht automatisch im Browser oder auf dem Handy.
+Dafür wird ein Forgejo-Runner mit Actions und dem Label `docker` benötigt. Der
+Workflow verwendet das automatische Actions-Token mit `contents: write`; es ist
+kein persönliches Token im Repository erforderlich. Windows- und macOS-Builds
+benötigen zusätzliche plattformspezifische Runner und sind in dieser ersten
+Pipeline nicht enthalten.
 
-Der Electron-Entwicklungsbuild startet `python -m backend` als Sidecar und wartet
-auf dessen Health-Endpunkt. Für ein paketiertes Desktop-Build kann die Sidecar-
-Binärdatei über `LIVE_DOLMETSCHER_BACKEND` oder `electron-builder`/
-`extraResources` bereitgestellt werden. Android mit Capacitor 7 benötigt Java 21
-und ein installiertes Android SDK (`ANDROID_HOME`); iOS-Builds benötigen
-macOS/Xcode.
+## Installation
 
-Für eine Linux-AppImage mit Desktop-Eintrag, Icon und Wayland-kompatibler
-App-ID wird die separate Builder-Variante verwendet:
+### Docker Compose – empfohlene Web-Installation
 
 ```sh
-cd frontend
-npm run build:electron:linux
-```
-
-Die Datei wird unter `frontend/dist/electron/Packaged/` erzeugt. Der normale
-`npm run build:electron`-Packager-Build bleibt für den lauffähigen Ordner
-verfügbar und kopiert das Fenstericon ebenfalls als echte Ressource nach
-`resources/icon.png`; er installiert keinen GNOME/Wayland-Launcher-Eintrag.
-
-## Darstellung und Scrollverlauf
-
-Die Hauptansicht zeigt einen terminalartigen Gesprächsverlauf. Jede neue
-Transkription wird als Block angehängt; die Übersetzung steht direkt darunter
-in einer eigenen Farbe. In den Einstellungen lässt sich die Übersetzung im
-Verlauf ausblenden. Theme, Originaltext-, Übersetzungs- und Hintergrundfarben
-sind einstellbar (`System`, `Dunkel`, `Hell`). Der Transkriptbereich kann per
-Fullscreen-Schalter vergrößert werden; kleine **+ / −**-Knöpfe verändern die
-Schriftgröße zwischen 12 und 32 Pixeln. Diese Darstellungs-Einstellungen
-werden lokal im Browser/Electron gespeichert und nicht an das Backend gesendet.
-
-## Docker Compose (Web-Build)
-
-```sh
-cp .env.example .env             # optional, echte Schlüssel nicht committen
+cp .env.example .env
+# optional: API-Schlüssel und Ports in .env eintragen
 docker compose up --build
 ```
 
-Für den PWA-Build stattdessen `WEB_MODE=pwa docker compose up --build` verwenden.
-Die Webanwendung ist dann unter `http://localhost:8080` erreichbar. Frontend und
-Backend sind standardmäßig nur an `127.0.0.1` gebunden (`WEB_BIND` beziehungsweise
-`BACKEND_BIND`). Für einen LAN-Zugriff müssen Bind-Adressen, Authentifizierung und
-HTTPS ausdrücklich konfiguriert werden.
+Die Webanwendung ist anschließend unter
+**<http://localhost:8080>** erreichbar; das Backend lauscht standardmäßig auf
+**<http://127.0.0.1:8000>**.
 
-**Browser-Mikrofon (`stream`):** Der Browser nimmt das Mikrofon auf und sendet die
-Audiodaten per WebSocket an das Backend. Dafür wird kein `/dev/snd`-Device im
-Container benötigt. Browser erlauben `getUserMedia` nur in einem sicheren Kontext:
-`http://localhost:8080` und `http://127.0.0.1:8080` funktionieren auf demselben
-Rechner; bei einem Aufruf über `http://<IP>:8080` oder eine andere LAN-Adresse ist
-HTTPS über einen Reverse Proxy erforderlich. Nur `WEB_BIND=0.0.0.0` zu setzen
-schaltet das Mikrofon nicht frei. Nach einer blockierten Berechtigung den Zugriff
-im Browser erlauben und die Seite neu laden.
-
-`INSTALL_ENGINES=0` erzeugt ein schlankeres Image nur für Cloud-APIs. Bei
-geänderten Requirements oder Frontend-Assets und einem veralteten Image-Cache
-kann `docker compose build --no-cache` verwendet werden.
-
-## Engines
-
-- **Argos:** lokale DE↔EN↔FR-Pivot-Übersetzung; fehlende Pakete werden bei Bedarf
-  heruntergeladen. Torch/TorchAudio sind auf 2.5.1 fixiert, da die mitgelieferten
-  Argos/Stanza-Legacy-Checkpoints mit PyTorch ≥ 2.6 nicht lesbar sind. Das
-  Docker-Image verwendet CPU-only-Wheels; für CUDA ist ein separates Torch-Paket
-  erforderlich.
-- **OPUS-MT:** direkte Modelle `Helsinki-NLP/opus-mt-de-fr` und
-  `Helsinki-NLP/opus-mt-fr-de`, ausgeführt mit CTranslate2 und SentencePiece.
-- **DeepL:** DeepL-Free- oder Pro-Endpunkt mit API-Schlüssel.
-- **Supertext:** v1 `/translate/ai/text` mit API-Schlüssel; regionale Zielcodes
-  werden automatisch abgebildet. Der verzögerte Humans-review-Endpunkt wird nicht
-  für Live-Untertitel verwendet.
-
-Die Geschwindigkeit und Qualität der lokalen Engines sollte mit demselben Audio
-bzw. denselben Sätzen verglichen werden:
+Für einen PWA-Build:
 
 ```sh
-python -m backend.benchmark --engine argos
-python -m backend.benchmark --engine opus-mt
+WEB_MODE=pwa docker compose up --build
 ```
 
-API-Engines benötigen Netzwerkzugriff; Supertext kann Kosten und Rate-Limits
-verursachen.
-
-### Transkription: lokale Modelle und OpenRouter
-
-Die Einstellung **Transkriptions-Engine** trennt zwei Wege:
-
-- **Lokal (RealtimeSTT):** `model` ist bewusst kein festes Auswahlfeld mehr. Neben
-  den bekannten Whisper-Namen können weitere von RealtimeSTT unterstützte
-  Modellnamen oder Modellpfade per Freitext eingetragen werden. Nicht jedes
-  beliebige Modell ist automatisch kompatibel; RealtimeSTT muss das jeweilige
-  Modell beziehungsweise den Engine-Typ unterstützen.
-- **OpenRouter STT:** `openrouter_model` enthält die OpenRouter-Modell-ID, zum
-  Beispiel `openai/whisper-1`. Der Button **OpenRouter-Modelle laden** ruft
-  `GET /api/openrouter/models` auf und zeigt den aktuellen STT-Katalog. Zusätzlich
-  kann eine beliebige Modell-ID für Tests eingegeben werden; sie wird nicht vorab
-  in der Applikation hardcodiert.
-
-Für OpenRouter werden `openrouter_api_url`, `openrouter_model` und der serverseitig
-redacted `openrouter_api_key` verwendet. Das Backend sendet die aufgenommene Audio-
-Sequenz an `POST /api/v1/audio/transcriptions`. Netzwerkzugriff, ein gültiger Key
-und mögliche Nutzungskosten sind erforderlich. Diese Integration unterstützt die
-finale Transkription; Live-Preview wird für OpenRouter deaktiviert. RealtimeSTT wird
-weiterhin für Audioaufnahme und VAD benötigt, auch wenn kein lokales Whisper-Modell
-geladen wird. Der Key kann optional über `OPENROUTER_API_KEY` bereitgestellt werden.
-
-### Sprachmodi und Richtung
-
-Die Einstellungen bieten zwei Modi:
-
-- **Automatische Spracherkennung:** Transkriptions- und Quellsprache stehen auf
-  `auto`. Die von STT erkannte Sprache wird für die Übersetzung verwendet. Die
-  Zielsprache kann in den Einstellungen und direkt im Gesprächsverlauf geändert
-  werden. Erkennt STT dieselbe Sprache wie das aktuell gesetzte Ziel, wird die
-  zuletzt verwendete Quellsprache als neue Zielsprache übernommen. Diese
-  Runtime-Änderung wird nicht in die gespeicherte Konfigurationsdatei geschrieben.
-- **Manuelle Sprachpaare:** Ein gemeinsames Feld für Quell- und
-  Transkriptionssprache sowie eine unterschiedliche Zielsprache. Im
-  Gesprächsverlauf tauscht **Richtung tauschen** Quelle und Ziel für die
-  folgenden Segmente. Auch dieser Wechsel ist nur runtime und überschreibt nicht
-  die gespeicherten Einstellungen.
-
-Die Sprachauswahl ist auf die **23 Sprachen** begrenzt, die sowohl in der
-[Qwen3-ASR-Hauptsprachliste](https://github.com/QwenLM/Qwen3-ASR/blob/c17a131f/README.md)
-als auch bei Supertext unterstützt werden. Die STT-Spracherkennung wird an die
-Übersetzung weitergereicht. Im Sprachpaare-Modus startet der Toggle den Recorder
-mit der neuen STT-Sprache neu; bereits eingehende Segmente behalten ihre
-ursprüngliche Richtung. Argos und OPUS-MT unterstützen weiterhin nur DE/FR;
-bei anderen Sprachpaaren müssen eine kompatible Cloud-Engine oder ein anderer
-Translationsadapter verwendet werden. Deren tatsächliche Sprachunterstützung
-hängt vom jeweiligen Anbieter ab.
-
-## Live-Preview und Test-Modus
-
-**Live-Preview** zeigt den interimistischen RealtimeSTT-Text während des Sprechens.
-Die finale Transkription wird erst nach dem Satz als eigener Block übernommen;
-beide Texte sind daher nicht identisch. Der Gesprächsverlauf zeigt zusätzlich den
-Server-Zustand (`listening`, `recording`, `transcribing`, `inactive` oder `stopped`).
-
-Der **Test-Modus** misst pro Satz:
-
-- Recording-Start bis zur finalen Transkription,
-- Aufruf der Übersetzungsengine bis zum Ende der Übersetzung,
-- Recording-Start bis zum Ende der Übersetzung (Gesamtzeit).
-
-Die Zeiten erscheinen unter dem jeweiligen Transkriptblock. Text, Übersetzung,
-Einstellungen und Zeiten werden in SQLite gespeichert. Der Standardpfad ist
-`~/.local/share/live-dolmetscher/test-measurements.db`; in Docker wird `/data`
-als Volume verwendet. Abruf über `GET /api/test-measurements` mit Filtern für
-Engine, Modell, Device/Type, Datumsbereich, Volltextsuche und maximale Gesamtzeit
-sowie `DELETE /api/test-measurements` zum Zurücksetzen. Details siehe
-[`docs/measurement-concept.md`](docs/measurement-concept.md).
-
-Die Frontend-Seite `/test-results` (Navigation: **Testergebnisse**) kombiniert die
-API mit einer Benchmark-Analyse:
-
-- Filter-Panel mit serverseitiger Einschränkung, lokalen Speicher-Schaltern und
-  einem Button „Messdaten löschen“.
-- Gespeicherte Filter werden in `localStorage` persistiert und beim Öffnen
-  automatisch geladen.
-- Benchmark-Karte mit Anzahl, Durchschnitt, p95-, Min- und Max-Werten.
-- Darunter eine kompakte, sortierbare native HTML-Tabelle mit Datum, Text,
-  Übersetzung, Recording→Text, Text→Übersetzung, Gesamtzeit, Whisper-Modell,
-  Compute-Device/-Type und Übersetzungs-Engine. Datum, Text und Übersetzung haben
-  breitere Standardbreiten. Alle Spaltenbreiten lassen sich per Ziehgriff am
-  Spaltenkopf ändern und via **Standardbreiten** zurücksetzen.
-Beim Verlassen der Einstellungen mit ungespeicherten Änderungen erscheint eine
-Ja/Nein-Frage: **Ja** speichert vorher, **Nein** verwirft die Änderungen.
-Beim Ändern von Whisper-/Audio-Einstellungen während einer laufenden Session
-startet die Audio-Session mit dem neuen Modell neu.
-
-## Verifikation
+Für ein schlankeres Backend-Image ohne lokale Engines:
 
 ```sh
-python -m unittest discover -s backend/tests -v
+INSTALL_ENGINES=0 docker compose up --build
+```
+
+Frontend und Backend sind standardmäßig nur an `127.0.0.1` gebunden. Für einen
+LAN-Zugriff müssen Bind-Adressen, Authentifizierung und HTTPS ausdrücklich
+konfiguriert werden. Ein nicht authentifizierter Backend-Zugriff sollte nicht im
+Netz exponiert werden.
+
+**Wichtig für das Browser-Mikrofon:** Auf demselben Rechner sind
+`http://localhost:8080` und `http://127.0.0.1:8080` geeignet. Bei einem Aufruf über
+`http://<IP>:8080` oder eine andere LAN-Adresse ist HTTPS über einen Reverse Proxy
+erforderlich. Nur `WEB_BIND=0.0.0.0` zu setzen schaltet das Mikrofon nicht frei.
+Für den Modus `stream` wird kein `/dev/snd`-Device im Container benötigt; der
+Browser nimmt das Mikrofon auf.
+
+### Native Backend-Installation
+
+```sh
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r backend/requirements.txt
+
+# Zusätzlich für lokale Transkriptions- und Übersetzungsengines:
+python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu \
+  -r backend/requirements-engines.txt
+
+python -m backend
+```
+
+Der Dienst lauscht standardmäßig auf `http://127.0.0.1:8000`. Einstellungen werden
+standardmäßig in `~/.config/live-dolmetscher/settings.json` gespeichert. Die
+alten `live_dolmetscher*.py`-CLI-Einstiegspunkte bleiben als Kompatibilitätsschnittstelle
+verfügbar.
+
+### Frontend entwickeln
+
+```sh
 cd frontend
-npm run typecheck
-npm run build
-npm run build:pwa
-npm run build:electron
+npm ci
+npm run dev
+```
+
+Die Backend-Adresse kann in den Einstellungen oder beim Build über `VITE_API_URL`
+gesetzt werden. Für Web- und Mobile-Builds muss das Backend erreichbar sein;
+lokale Modelle laufen auf dem Backend-System, nicht automatisch im Browser oder
+auf dem Handy.
+
+### Electron Desktopanwendung
+
+```sh
+cd frontend
+npm run dev:electron       # Entwicklung mit Backend-Sidecar
+npm run build:electron     # lauffähiger Packager-Ordner
+npm run build:electron:linux  # Linux-AppImage mit Desktop-Integration
+```
+
+Die Ausgaben liegen unter `frontend/dist/electron/`. Für einen paketierten
+Desktop-Build kann die Backend-Sidecar-Binärdatei über
+`LIVE_DOLMETSCHER_BACKEND` bereitgestellt werden. Der Linux-AppImage-Build enthält
+einen Desktop-Eintrag, ein Icon und eine Wayland-kompatible App-ID; der normale
+Packager-Build installiert keinen GNOME/Wayland-Launcher-Eintrag.
+
+### Mobile Builds
+
+```sh
+cd frontend
+npm run build:capacitor:android
+npm run build:capacitor:ios
 ```
 
 Für Android werden Java 21 und `ANDROID_HOME` benötigt, beispielsweise:
@@ -240,6 +175,170 @@ JAVA_HOME=/path/to/jdk-21 ANDROID_HOME=/path/to/android-sdk \
   npm run build:capacitor:android
 ```
 
-`docker compose config` validiert das Compose-Setup. Die Web- und Backend-Images
-können mit `docker compose up --build` gestartet werden; für entfernte
-Mikrofonzugriffe ist HTTPS erforderlich.
+iOS-Builds benötigen macOS und Xcode.
+
+### Erster Start
+
+1. Backend und Frontend starten.
+2. In den Einstellungen die Audioquelle und die Transkriptions- sowie
+   Übersetzungsengine auswählen.
+3. Bei **Browser-Mikrofon (stream)** den Mikrofonzugriff im Browser erlauben.
+4. Auf **Start** klicken und das Gespräch beginnen.
+
+Bei **PyAudio (Backend)** oder **ALSA (Backend)** wird stattdessen das native
+Audioeingangsgerät des Backend-Systems verwendet.
+
+## Entwicklung und Verifikation
+
+```sh
+# Backend-Tests
+python -m unittest discover -s backend/tests -v
+
+# Frontend
+cd frontend
+npm run typecheck
+npm run build
+npm run build:pwa
+npm run build:electron
+
+# Docker-Konfiguration prüfen
+cd ..
+docker compose config
+```
+
+Für einen Vergleich der lokalen Engines:
+
+```sh
+python -m backend.benchmark --engine argos
+python -m backend.benchmark --engine opus-mt
+```
+
+Die Projektstruktur ist:
+
+```text
+backend/                 FastAPI, Audio, STT, Übersetzung und Tests
+frontend/                Quasar/Vue-Oberfläche, PWA, Electron und Capacitor
+docs/                    Messkonzept und Release-Übersicht
+.forgejo/workflows/      Forgejo-Actions-Workflows
+Dockerfile.backend       Backend-Image
+Dockerfile.frontend      Frontend-Image
+docker-compose.yaml      Web-/PWA-Deployment
+```
+
+## API-Endpunkte (Auswahl)
+
+| Endpunkt | Zweck |
+| --- | --- |
+| `GET /api/health` | Backend- und Audiozustand prüfen |
+| `GET /api/settings` | Öffentliche Einstellungen laden |
+| `PUT /api/settings` | Einstellungen speichern |
+| `POST /api/translate` | Manuellen Text übersetzen |
+| `GET /api/devices` | Native Audiogeräte auflisten |
+| `GET /api/openrouter/models` | OpenRouter-STT-Modelle laden |
+| `GET /api/test-measurements` | Messdaten filtern und abrufen |
+| `DELETE /api/test-measurements` | Messdaten zurücksetzen |
+| `WS /ws/audio` | Audio-Stream und Live-Ereignisse |
+
+## Environment Variables und Konfiguration
+
+Die folgenden Variablen werden für Docker Compose, den Backend-Prozess oder die
+jeweiligen Build-Tools verwendet. Einstellungen, die in der Oberfläche geändert
+werden können, liegen zusätzlich in der Settings-Datei; UI-Präferenzen wie Theme,
+Transkriptfarben und Schriftgröße werden nur lokal im Browser/Electron über
+`localStorage` gespeichert.
+
+| Variable | Standard / Einsatz |
+| --- | --- |
+| `DEEPL_API_KEY` | Optional; API-Schlüssel für DeepL |
+| `SUPERTEXT_API_KEY` | Optional; API-Schlüssel für Supertext |
+| `OPENROUTER_API_KEY` | Optional; API-Schlüssel für OpenRouter STT |
+| `WEB_BIND` | `127.0.0.1`; Bind-Adresse des Frontend-Containers |
+| `WEB_PORT` | `8080`; Host-Port des Frontends |
+| `BACKEND_BIND` | `127.0.0.1`; Bind-Adresse des Backend-Containers |
+| `BACKEND_PORT` | `8000`; Host-Port des Backends |
+| `INSTALL_ENGINES` | `1`; mit `0` nur Cloud-APIs im Backend-Image |
+| `WEB_MODE` | `spa` oder `pwa`; Frontend-Build für Docker |
+| `LIVE_DOLMETSCHER_CONFIG` | Optionaler kompletter Pfad zur Settings-JSON-Datei |
+| `LIVE_DOLMETSCHER_CONFIG_DIR` | `/config` in Docker; Verzeichnis der Settings-Datei |
+| `LIVE_DOLMETSCHER_MODEL_CACHE` | `/models` in Docker; Cache für lokale Modelle |
+| `LIVE_DOLMETSCHER_LOG_PATH` | `/logs/protokoll.txt` in Docker; Logdatei |
+| `LIVE_DOLMETSCHER_DB_PATH` | `/data/test-measurements.db` in Docker; SQLite-Messdaten |
+| `LIVE_DOLMETSCHER_BACKEND` | Optional; Backend-Sidecar für Electron |
+| `LIVE_DOLMETSCHER_REPO_ROOT` | Optional; Repository-Wurzel für Electron-Entwicklung |
+| `VITE_API_URL` | Optional; Backend-URL beim Frontend-Build |
+
+Standardpfade außerhalb von Docker:
+
+- Settings: `~/.config/live-dolmetscher/settings.json`
+- Messdaten: `~/.local/share/live-dolmetscher/test-measurements.db`
+- Logdatei: `protokoll.txt` im konfigurierten Arbeitsverzeichnis
+
+**Sicherheit:** `.env` und echte API-Schlüssel niemals committen. Die API liefert
+Schlüssel nicht im öffentlichen Settings-Payload zurück; konfigurierte Schlüssel
+werden nur als Flags angezeigt. Leere Passwortfelder in den Einstellungen
+behalten den gespeicherten Schlüssel bei.
+
+## Funktionen und Features
+
+### Audio und Transkription
+
+- **Browser-Mikrofon (`stream`):** PCM16-Mono-Audio mit 16 kHz über WebSocket.
+- **Native Audioeingänge:** PyAudio und ALSA werden vom Backend übernommen.
+- **Lokale STT:** RealtimeSTT mit faster-whisper; Modellname oder Modellpfad ist
+  frei konfigurierbar.
+- **OpenRouter STT:** finale Transkription über die OpenRouter-Audio-API; der
+  Key wird serverseitig verwendet und nicht an das Frontend zurückgegeben.
+- **Live-Preview:** interimistische RealtimeSTT-Ergebnisse sind vom finalen
+  Transkript getrennt; für OpenRouter-STT ist die Live-Preview deaktiviert.
+- **Server-Zustände:** unter anderem `listening`, `recording`, `transcribing`,
+  `inactive` und `stopped`.
+
+### Übersetzung und Sprachmodi
+
+- **Argos:** lokale DE↔EN↔FR-Pivot-Übersetzung.
+- **OPUS-MT:** direkte Modelle für Deutsch und Französisch.
+- **DeepL und Supertext:** Cloud-Übersetzung mit optionalem API-Schlüssel.
+- **Kein Übersetzer:** Transkript ohne automatische Übersetzung anzeigen.
+- **Automatischer Sprachmodus:** STT und Quellsprache erkennen die Sprache
+  automatisch; die Zielsprache kann während des Gesprächs gewechselt werden.
+- **Manueller Sprachmodus:** festes Sprachpaar mit wechselbarer Richtung für
+  neue Segmente, ohne die gespeicherte Konfiguration zu überschreiben.
+- **23 Sprachcodes:** Die Auswahl ist auf den gemeinschaftlich von Qwen3-ASR und
+  Supertext unterstützten Bereich begrenzt; die tatsächliche Übersetzung hängt
+  zusätzlich von der gewählten Engine ab.
+
+### Oberfläche und Gesprächsverlauf
+
+- Responsive Quasar/Vue-Oberfläche für Web, PWA, Desktop und Mobile.
+- Gesprächsverlauf mit Originaltext und Übersetzung als getrennte Blöcke.
+- Manuelle Textübersetzung über `POST /api/translate`.
+- Transkript-Farben, Sichtbarkeit der Übersetzung und Schriftgröße von 12–32 px.
+- Fullscreen-Ansicht und Sprung zur neuesten Nachricht.
+- Backend- und Serverstatus direkt in der Hauptansicht.
+- Ja/Nein-Dialog beim Verlassen der Einstellungen mit ungespeicherten Änderungen.
+- Beim Ändern von Audio-/Whisper-Einstellungen während einer laufenden Session
+  wird der Recorder über den vorhandenen WebSocket-`start`-Control neu gestartet.
+
+### Test-Modus und Benchmarks
+
+Der Test-Modus misst pro Segment:
+
+- Recording-Start bis zur finalen Transkription,
+- Transkription bis zur Übersetzung,
+- Recording-Start bis zur fertigen Übersetzung.
+
+Die Messdaten werden in SQLite gespeichert. Die Seite **Testergebnisse** bietet
+Filter nach Engine, Modell, Compute-Device/-Type, Datumsbereich, Textsuche und
+maximaler Gesamtzeit sowie eine sortierbare, per Ziehgriff verstellbare Tabelle.
+Filter und Spaltenbreiten werden lokal gespeichert; Benchmark-Werte umfassen
+Anzahl, Durchschnitt, p95, Minimum und Maximum. Details siehe
+[Messkonzept](docs/measurement-concept.md).
+
+### Deployment und API
+
+- SPA-, PWA-, Docker-, Electron- und Capacitor-Builds.
+- WebSocket-Endpunkt `/ws/audio` für Audio-Steuerung und Ereignisse.
+- HTTP-Endpunkte für Health, Settings, Translation, Geräte, OpenRouter-Modelle
+  und Test-Messungen.
+- Docker-Volumes für Modelle, Konfiguration, Logs und Messdaten.
+- MIT-lizenziertes Projekt; Details in [`LICENSE`](LICENSE).

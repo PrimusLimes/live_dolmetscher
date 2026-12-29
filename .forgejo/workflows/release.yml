@@ -1,0 +1,76 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    name: Backend-Tests
+    runs-on: docker
+    container:
+      image: python:3.12
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v6
+      - name: Backend-Abhängigkeiten installieren
+        run: python -m pip install --no-cache-dir -r backend/requirements.txt
+      - name: Backend-Tests ausführen
+        run: python -m unittest discover -s backend/tests -v
+
+  release:
+    name: Builds und Forgejo-Release
+    needs: test
+    runs-on: docker
+    container:
+      image: node:24-bookworm
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v6
+      - name: Frontend-Abhängigkeiten installieren
+        working-directory: frontend
+        run: npm ci
+      - name: Electron-Abhängigkeiten installieren
+        working-directory: frontend
+        run: npm ci --prefix src-electron
+      - name: Typecheck und Web-Builds
+        working-directory: frontend
+        run: |
+          npm run typecheck
+          npm run build
+          npm run build:pwa
+      - name: Linux-Electron-Build
+        working-directory: frontend
+        run: npm run build:electron:linux
+      - name: Release-Artefakte paketieren
+        run: |
+          set -eu
+          mkdir -p frontend/dist/release
+          python3 - <<'PY'
+          from pathlib import Path
+          from shutil import copy2, make_archive
+
+          release = Path('frontend/dist/release')
+          make_archive(str(release / 'live-dolmetscher-web'), 'zip', 'frontend/dist/spa')
+          make_archive(str(release / 'live-dolmetscher-pwa'), 'zip', 'frontend/dist/pwa')
+          images = list(Path('frontend/dist/electron/Packaged').glob('*.AppImage'))
+          if len(images) != 1:
+              raise SystemExit(f'Erwartete genau eine AppImage, gefunden: {images}')
+          copy2(images[0], release / 'live-dolmetscher-linux-x64.AppImage')
+          PY
+          cd frontend/dist/release
+          sha256sum live-dolmetscher-web.zip live-dolmetscher-pwa.zip live-dolmetscher-linux-x64.AppImage > SHA256SUMS
+      - name: Release bei Forgejo veröffentlichen
+        uses: https://code.forgejo.org/actions/forgejo-release@v2.13.4
+        with:
+          direction: upload
+          url: https://git.marcelth.ch
+          repo: ${{ forge.repository }}
+          tag: ${{ forge.ref_name }}
+          token: ${{ forge.token }}
+          release-dir: frontend/dist/release
+          release-notes: "Live Dolmetscher ${{ forge.ref_name }}"
