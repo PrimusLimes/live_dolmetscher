@@ -51,10 +51,22 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-Der Forgejo-Runner muss Actions ausführen können. Der Workflow verwendet das
-automatische Actions-Token mit `contents: write`; es werden keine API-Schlüssel
-oder persönlichen Tokens im Repository gespeichert. Nach dem Lauf sind die
-Builds unter **Releases** im Repository verfügbar.
+Der Forgejo-Runner muss Actions ausführen können. Für den Release-Upload wird in
+Forgejo unter **Settings → Authorized Integrations** eine Integration vom Typ
+**Forgejo Actions (Local)** benötigt:
+
+- **Source Repository:** `thm/live_dolmetscher`
+- **Workflow-Datei:** `release.yml`
+- **Git-Referenz:** `refs/tags/v*`
+- **Event:** `push`
+- **Capabilities:** `write:repository`
+
+Nach dem Speichern die erzeugte **Audience** kopieren und unter
+**Repository → Settings → Actions → Variables** als Variable `RELEASE_AUDIENCE`
+hinterlegen. Die Audience ist nicht geheim. Der Workflow aktiviert OIDC und ruft
+damit ein kurzlebiges JWT ab; es werden keine langlebigen persönlichen Tokens im
+Repository gespeichert. Nach dem Lauf sind die Builds unter **Releases** im
+Repository verfügbar.
 
 Für Windows- und macOS-Builds werden zusätzliche plattformspezifische Runner
 beziehungsweise Build-Jobs benötigt. Sie sind in dieser ersten Release-Pipeline

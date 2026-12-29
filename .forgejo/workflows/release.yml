@@ -5,9 +5,6 @@ on:
     tags:
       - 'v*'
 
-permissions:
-  contents: write
-
 jobs:
   test:
     name: Backend-Tests
@@ -25,6 +22,7 @@ jobs:
   release:
     name: Builds und Forgejo-Release
     needs: test
+    enable-openid-connect: true
     runs-on: docker
     container:
       image: node:24-bookworm
@@ -64,6 +62,39 @@ jobs:
           PY
           cd frontend/dist/release
           sha256sum live-dolmetscher-web.zip live-dolmetscher-pwa.zip live-dolmetscher-linux-x64.AppImage > SHA256SUMS
+      - name: JWT für die Authorized Integration abrufen
+        id: jwt
+        env:
+          RELEASE_AUDIENCE: ${{ vars.RELEASE_AUDIENCE }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from urllib.parse import quote
+          from urllib.request import Request, urlopen
+
+          audience = os.environ.get('RELEASE_AUDIENCE', '').strip()
+          if not audience:
+              raise SystemExit(
+                  'Repository-Variable RELEASE_AUDIENCE fehlt. '
+                  'Audience der Authorized Integration eintragen.'
+              )
+          base_url = os.environ['ACTIONS_ID_TOKEN_REQUEST_URL']
+          separator = '&' if '?' in base_url else '?'
+          url = f'{base_url}{separator}audience={quote(audience, safe="")}'
+          request = Request(
+              url,
+              headers={
+                  'Authorization': 'Bearer ' + os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']
+              },
+          )
+          with urlopen(request) as response:
+              token = json.load(response)['value']
+          print(f'::add-mask::{token}')
+          output_path = os.environ.get('FORGEJO_OUTPUT') or os.environ['GITHUB_OUTPUT']
+          with open(output_path, 'a', encoding='utf-8') as output:
+              output.write(f'jwt={token}\n')
+          PY
       - name: Release bei Forgejo veröffentlichen
         uses: https://code.forgejo.org/actions/forgejo-release@v2.13.4
         with:
@@ -71,6 +102,6 @@ jobs:
           url: https://git.marcelth.ch
           repo: ${{ forge.repository }}
           tag: ${{ forge.ref_name }}
-          token: ${{ forge.token }}
+          token: ${{ steps.jwt.outputs.jwt }}
           release-dir: frontend/dist/release
           release-notes: "Live Dolmetscher ${{ forge.ref_name }}"

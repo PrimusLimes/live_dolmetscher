@@ -69,11 +69,13 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-Dafür wird ein Forgejo-Runner mit Actions und dem Label `docker` benötigt. Der
-Workflow verwendet das automatische Actions-Token mit `contents: write`; es ist
-kein persönliches Token im Repository erforderlich. Windows- und macOS-Builds
-benötigen zusätzliche plattformspezifische Runner und sind in dieser ersten
-Pipeline nicht enthalten.
+Dafür werden ein Forgejo-Runner mit Actions und dem Label `docker` sowie eine
+**Authorized Integration** für den Release-Upload benötigt. Die Einrichtung ist in
+der [Release-Übersicht](docs/releases.md#release-veröffentlichen) beschrieben. Der
+Workflow verwendet OIDC/JWT statt eines langlebigen persönlichen Tokens; die
+Audience wird als Repository-Variable `RELEASE_AUDIENCE` hinterlegt. Windows- und
+macOS-Builds benötigen zusätzliche plattformspezifische Runner und sind in dieser
+ersten Pipeline nicht enthalten.
 
 ## Installation
 
