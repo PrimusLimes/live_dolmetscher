@@ -1,0 +1,12 @@
+{
+  "name": "live-dolmetscher-frontend",
+  "version": "1.0.0",
+  "description": "Quasar-Frontend für den Live-Dolmetscher",
+  "private": true,
+  "dependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/app": "^7.0.0",
+    "@capacitor/cli": "^7.0.0",
+    "@capacitor/core": "^7.0.0"
+  }
+}

@@ -1,0 +1,33 @@
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    LIVE_DOLMETSCHER_CONFIG_DIR=/config \
+    LIVE_DOLMETSCHER_MODEL_CACHE=/models \
+    LIVE_DOLMETSCHER_LOG_PATH=/logs/protokoll.txt
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential \
+        libportaudio2 \
+        portaudio19-dev \
+        alsa-utils \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY backend/requirements.txt /tmp/requirements.txt
+COPY backend/requirements-engines.txt /tmp/requirements-engines.txt
+RUN python -m pip install --no-cache-dir -r /tmp/requirements.txt
+
+# The default image contains all engines.  Set INSTALL_ENGINES=0 for a small
+# cloud-API-only image; the settings page remains available in both variants.
+ARG INSTALL_ENGINES=1
+RUN if [ "$INSTALL_ENGINES" = "1" ]; then \
+      python -m pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu -r /tmp/requirements-engines.txt; \
+    fi
+
+COPY backend/ ./backend/
+VOLUME ["/config", "/models", "/logs"]
+EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
+  CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+CMD ["python", "-m", "backend"]

@@ -1,0 +1,46 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+      args:
+        INSTALL_ENGINES: ${INSTALL_ENGINES:-1}
+    environment:
+      LIVE_DOLMETSCHER_CONFIG_DIR: /config
+      LIVE_DOLMETSCHER_MODEL_CACHE: /models
+      LIVE_DOLMETSCHER_LOG_PATH: /logs/protokoll.txt
+      LIVE_DOLMETSCHER_DB_PATH: /data/test-measurements.db
+      DEEPL_API_KEY: ${DEEPL_API_KEY:-}
+      SUPERTEXT_API_KEY: ${SUPERTEXT_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+    volumes:
+      - model-cache:/models
+      - app-config:/config
+      - app-logs:/logs
+      - test-data:/data
+    expose:
+      - "8000"
+    # Bind to localhost by default.  For a LAN deployment, set BACKEND_BIND and
+    # put an authenticated HTTPS reverse proxy in front of the service.
+    ports:
+      - "${BACKEND_BIND:-127.0.0.1}:${BACKEND_PORT:-8000}:8000"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+      args:
+        WEB_MODE: ${WEB_MODE:-spa}
+    ports:
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  model-cache:
+  app-config:
+  app-logs:
+  test-data:

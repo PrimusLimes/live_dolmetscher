@@ -1,0 +1,16 @@
+-r requirements.txt
+
+# Local transcription and translation engines.  Install these in the backend
+# environment when the corresponding engine is selected.
+# Argos 1.11/Stanza 1.10 still ships legacy checkpoints which cannot be loaded
+# with PyTorch >= 2.6 weights_only=True.  Keep the compatible Torch line.
+torch==2.5.1+cpu
+torchaudio==2.5.1+cpu
+RealtimeSTT[faster-whisper]
+argostranslate
+ctranslate2
+sentencepiece
+
+# Native PyAudio input is additionally needed for the pyaudio audio mode.
+# On Arch Linux install portaudio first; in Docker install libportaudio2.
+pyaudio

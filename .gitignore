@@ -1,0 +1,41 @@
+# Runtime data and local agent instructions
+protokoll.txt
+realtimesst.log
+AGENTS.md
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# JavaScript / Quasar
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/dist-*
+
+# Local configuration, secrets and test databases
+*.db
+.env
+.env.*
+!.env.example
+*.key
+
+# Native Android/iOS local configuration
+local.properties
+
+# Native/mobile builds and generated output
+.quasar/
+frontend/src-capacitor/android/
+frontend/src-capacitor/ios/
+frontend/src-capacitor/www/
+*.apk
+*.aab
+*.apks
+*.ipa
+
+# Local backup of the legacy CLI
+/live_dolmetscher.py.bak
+
+# OS files
+.DS_Store
