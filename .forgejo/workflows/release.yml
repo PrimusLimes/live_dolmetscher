@@ -12,6 +12,22 @@ jobs:
     container:
       image: python:3.12
     steps:
+      - name: Node.js für actions/checkout installieren
+        run: |
+          set -eu
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl xz-utils
+          NODE_VERSION="v24.24.0"
+          case "$(uname -m)" in
+            x86_64) NODE_ARCH="x64" ;;
+            aarch64|arm64) NODE_ARCH="arm64" ;;
+            armv7l) NODE_ARCH="armv7l" ;;
+            *) echo "Unsupported architecture: $(uname -m)" >&2; exit 1 ;;
+          esac
+          curl -fsSL "https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz" -o /tmp/node.tar.xz
+          tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1
+          rm /tmp/node.tar.xz
+          node --version
       - name: Repository auschecken
         uses: actions/checkout@v6
       - name: Backend-Abhängigkeiten installieren
