@@ -55,6 +55,8 @@ export default defineConfig(function (/* ctx */) {
       },
       builder: {
         appId: 'de.livedolmetscher.app',
+        // Releases werden über Forgejo Actions veröffentlicht, nicht über electron-builder.
+        publish: null,
         extraResources: [
           {
             from: 'electron-assets/icons/icon.png',
