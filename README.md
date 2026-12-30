@@ -60,7 +60,9 @@ Veröffentlichungsprozess. Der Workflow
 [`.forgejo/workflows/release.yml`](.forgejo/workflows/release.yml) wird bei einem
 Push eines Tags im Format `v*` ausgeführt. Er prüft das Backend, baut SPA, PWA
 und Linux-AppImage und lädt die Dateien einschließlich `SHA256SUMS` als
-Release-Assets hoch.
+Release-Assets hoch. Das Web-ZIP enthält zusätzlich eine `README.md` mit
+Startanleitung; `index.html` darf nicht per `file://` geöffnet werden. Details
+stehen in der [Web-ZIP-Anleitung](docs/releases.md#web-zip-verwenden).
 
 Ein Release wird beispielsweise so erstellt:
 
@@ -114,6 +116,22 @@ Netz exponiert werden.
 erforderlich. Nur `WEB_BIND=0.0.0.0` zu setzen schaltet das Mikrofon nicht frei.
 Für den Modus `stream` wird kein `/dev/snd`-Device im Container benötigt; der
 Browser nimmt das Mikrofon auf.
+
+### Web-ZIP verwenden
+
+Das Release-Archiv `live-dolmetscher-web.zip` enthält eine `README.md` mit der
+Startanleitung. **Nicht `index.html` per `file://` öffnen**, sondern den Build über
+HTTP bereitstellen:
+
+```sh
+unzip live-dolmetscher-web.zip -d live-dolmetscher-web
+cd live-dolmetscher-web
+python3 -m http.server 8080
+```
+
+Danach `http://localhost:8080` im Browser öffnen. Für den dauerhaften Betrieb
+empfehlen wir Docker Compose oder einen Reverse Proxy mit SPA-Fallback. Das
+Backend muss zusätzlich laufen und erreichbar sein.
 
 ### Native Backend-Installation
 

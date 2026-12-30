@@ -64,6 +64,7 @@ jobs:
         run: |
           set -eu
           mkdir -p frontend/dist/release
+          cp docs/web-README.md frontend/dist/spa/README.md
           python3 - <<'PY'
           from pathlib import Path
           from shutil import copy2, make_archive

@@ -14,7 +14,7 @@ hochgeladen:
 
 | Datei | Inhalt | Verwendung |
 | --- | --- | --- |
-| `live-dolmetscher-web.zip` | Statische SPA-Anwendung | Über einen Webserver oder Reverse Proxy bereitstellen |
+| `live-dolmetscher-web.zip` | Statische SPA-Anwendung einschließlich `README.md` mit Startanleitung | Über einen Webserver oder Reverse Proxy bereitstellen |
 | `live-dolmetscher-pwa.zip` | PWA mit Service Worker | Als installierbare Web-Anwendung bereitstellen |
 | `live-dolmetscher-linux-x64.AppImage` | Electron-Desktopanwendung für Linux x64 | Direkt ausführen oder als AppImage installieren |
 | `SHA256SUMS` | SHA-256-Prüfsummen der drei Builds | Downloads integritätsprüfen |
@@ -22,6 +22,23 @@ hochgeladen:
 Die Releases werden erst nach dem Push eines Tags und einem erfolgreichen
 Forgejo-Actions-Lauf veröffentlicht. Die verlinkte Seite zeigt die jeweils
 verfügbaren Versionen und deren Downloads.
+
+## Web-ZIP verwenden
+
+Das Web-ZIP enthält eine `README.md` mit einer kurzen Startanleitung.
+**Öffne `index.html` nicht direkt per `file://`**, da Browser wie Brave die
+Skripte mit einem CORS-Fehler blockieren. Nach dem Entpacken stattdessen einen
+Webserver starten:
+
+```sh
+unzip live-dolmetscher-web.zip -d live-dolmetscher-web
+cd live-dolmetscher-web
+python3 -m http.server 8080
+```
+
+Anschließend `http://localhost:8080` in Brave oder einem anderen Browser öffnen.
+Für den dauerhaften Betrieb wird ein Webserver oder Reverse Proxy mit SPA-Fallback
+auf `index.html` empfohlen. Das Backend muss zusätzlich laufen und erreichbar sein.
 
 ## Lokaler Release-Build
 
@@ -43,6 +60,13 @@ Die Build-Ausgaben liegen unter `frontend/dist/`:
 - `spa/` für die Web-Anwendung,
 - `pwa/` für die Progressive Web App,
 - `electron/Packaged/` für die Desktopanwendung.
+
+Für ein manuell erstelltes Web-ZIP die Startanleitung vorher in den Build-Ordner
+kopieren:
+
+```sh
+cp docs/web-README.md frontend/dist/spa/README.md
+```
 
 ## Release veröffentlichen
 
