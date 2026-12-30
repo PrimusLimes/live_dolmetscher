@@ -1,4 +1,4 @@
-# Live Interpreter
+# Live Dolmetscher
 
 > **[Forgejo Releases and Builds](https://git.marcelth.ch/thm/live_dolmetscher/releases)**
 >
@@ -6,7 +6,7 @@
 
 ## Goal and Purpose
 
-**Live Interpreter** converts spoken text into transcripts and
+**Live Dolmetscher** converts spoken text into transcripts and
 translations in real time. The application is intended for situations where two
 or more people who do not share a common language need to communicate with
 each other – for example, in conversations, meetings, workshops, or other
